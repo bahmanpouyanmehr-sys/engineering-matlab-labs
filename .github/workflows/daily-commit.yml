@@ -3,10 +3,15 @@ name: Daily Engineering Commit
 on:
   schedule:
     - cron: '0 0 * * *'
+
   workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: daily-engineering-commit
+  cancel-in-progress: false
 
 jobs:
   daily-update:
@@ -14,20 +19,33 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
-      - name: Update daily log
-        run: |
-          echo "Engineering activity: $(date -u +%Y-%m-%d)" >> daily-commit.log
-
-      - name: Commit and push
+      - name: Configure Git
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
+      - name: Update daily log
+        run: |
+          TODAY=$(date -u +%Y-%m-%d)
+
+          touch daily-commit.log
+
+          if grep -Fxq "Engineering activity: $TODAY" daily-commit.log; then
+            echo "Today's activity is already recorded."
+          else
+            echo "Engineering activity: $TODAY" >> daily-commit.log
+          fi
+
+      - name: Commit and push
+        run: |
           git add daily-commit.log
 
-          if ! git diff --cached --quiet; then
-            git commit -m "chore: daily engineering activity"
-            git push
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
           fi
+
+          git commit -m "chore: record daily engineering activity"
+          git push
